@@ -110,10 +110,25 @@ jobs:
             -t $REGISTRY/$REPOSITORY:$IMAGE_TAG \
             -t $REGISTRY/$REPOSITORY:lambda-latest \
             .
+      - name: Build ECS server image
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          REPOSITORY: employee-management-api
+          IMAGE_TAG: ${{ github.sha }}
+        working-directory: application
+        run: |
+          docker build \
+            --platform linux/amd64 \
+            --provenance=false \
+            --sbom=false \
+            -f Dockerfile \
+            -t $REGISTRY/$REPOSITORY:ecs-$IMAGE_TAG \
+            -t $REGISTRY/$REPOSITORY:ecs-latest \
+            .
       - name: Trivy vulnerability scan
         uses: aquasecurity/trivy-action@v0.36.0    
         with:
-          image-ref: ${{ steps.login-ecr.outputs.registry  }}/employee-management-api:${{ github.sha }}
+          image-ref: ${{ steps.login-ecr.outputs.registry  }}/employee-management-api:ecs-${{ github.sha }}
           format: table
           output: trivy-report.txt
           exit-code: '0'
@@ -135,5 +150,7 @@ jobs:
         run: |
           docker push $REGISTRY/$REPOSITORY:$IMAGE_TAG
           docker push $REGISTRY/$REPOSITORY:lambda-latest
+          docker push $REGISTRY/$REPOSITORY:ecs-$IMAGE_TAG
+          docker push $REGISTRY/$REPOSITORY:ecs-latest
          
         
