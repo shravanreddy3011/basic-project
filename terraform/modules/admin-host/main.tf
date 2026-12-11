@@ -91,9 +91,9 @@ resource "aws_instance" "admin_host" {
     aws_vpc_security_group_ingress_rule.admin_to_eks
   ]
   lifecycle {
-    ignore_changes = [ 
-        ami
-     ]
+    ignore_changes = [
+      ami
+    ]
   }
 }
 
