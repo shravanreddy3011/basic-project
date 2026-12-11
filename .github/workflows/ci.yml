@@ -1,16 +1,17 @@
-name: Employee Management API 
+name: Employee Management API CI
 
 on:
   push:
     branches:
       - main
-
   pull_request:
     branches:
       - main
+
 permissions:
   contents: read
   id-token: write
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
@@ -29,18 +30,21 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+
     defaults:
       run:
         working-directory: application
-    env: 
+
+    env:
       PORT: 3000
       DB_HOST: localhost
       DB_PORT: 5432
       DB_NAME: employee_db
       DB_USER: app_user
       DB_PASSWORD: dev_password_123
+
     steps:
-      - name: checkout code
+      - name: Checkout source code
         uses: actions/checkout@v4
 
       - name: Setup Node.js
@@ -49,108 +53,87 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: application/package-lock.json
-      - name: Install Dependencies
+
+      - name: Install dependencies
         run: npm ci
 
-      - name: Verify database environment
-        run: |
-          node -e "
-            for (const key of ['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD']) {
-              console.log(key + ': ' + (process.env[key] ? 'SET' : 'MISSING'));
-            }
-          "
-
-      - name: Initialize Database Schema
+      - name: Initialize database schema
         run: |
           node -e "
             const fs = require('fs');
             const { Pool } = require('pg');
 
-          const pool = new Pool({
-            host: process.env.DB_HOST,
-            port: Number(process.env.DB_PORT),
-            database: process.env.DB_NAME,
-            user: process.env.DB_USER,
-            password: process.env.DB_PASSWORD
-          });
+            const pool = new Pool({
+              host: process.env.DB_HOST,
+              port: Number(process.env.DB_PORT),
+              database: process.env.DB_NAME,
+              user: process.env.DB_USER,
+              password: process.env.DB_PASSWORD
+            });
 
-          pool.query(fs.readFileSync('../database/init.sql', 'utf8'))
-            .then(() => console.log('Database schema initialized'))
-            .catch(err => {
-              console.error(err);
-              process.exitCode = 1;
-            })
-            .finally(() => pool.end());"
-      
-      - name: run automated tests
+            pool.query(fs.readFileSync('../database/init.sql', 'utf8'))
+              .then(() => console.log('Database schema initialized'))
+              .catch(err => {
+                console.error(err);
+                process.exitCode = 1;
+              })
+              .finally(() => pool.end());
+          "
+
+      - name: Run automated tests
         run: npm test
 
       - name: Configure AWS credentials
+        if: github.event_name == 'push'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: us-east-1
 
       - name: Login to Amazon ECR
+        if: github.event_name == 'push'
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Build, tag and push to Docker Image
+      - name: Build EKS image
+        if: github.event_name == 'push'
         env:
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           REPOSITORY: employee-management-api
-          IMAGE_TAG: ${{ github.sha }}
-        working-directory: application
-        run: |
-          docker build \
-            --platform linux/amd64 \
-            --provenance=false \
-            --sbom=false \
-            -f Dockerfile.lambda \
-            -t $REGISTRY/$REPOSITORY:$IMAGE_TAG \
-            -t $REGISTRY/$REPOSITORY:lambda-latest \
-            .
-      - name: Build ECS server image
-        env:
-          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          REPOSITORY: employee-management-api
-          IMAGE_TAG: ${{ github.sha }}
-        working-directory: application
+          IMAGE_TAG: eks-${{ github.sha }}
         run: |
           docker build \
             --platform linux/amd64 \
             --provenance=false \
             --sbom=false \
             -f Dockerfile \
-            -t $REGISTRY/$REPOSITORY:ecs-$IMAGE_TAG \
-            -t $REGISTRY/$REPOSITORY:ecs-latest \
+            -t "$REGISTRY/$REPOSITORY:$IMAGE_TAG" \
             .
-      - name: Trivy vulnerability scan
-        uses: aquasecurity/trivy-action@v0.36.0    
+
+      - name: Scan EKS image with Trivy
+        if: github.event_name == 'push'
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: ${{ steps.login-ecr.outputs.registry  }}/employee-management-api:ecs-${{ github.sha }}
+          image-ref: ${{ steps.login-ecr.outputs.registry }}/employee-management-api:eks-${{ github.sha }}
           format: table
-          output: trivy-report.txt
+          output: application/trivy-report.txt
           exit-code: '0'
-          vuln-type: 'os,library'
-          severity: 'HIGH,CRITICAL'
-      
-      - name: upload trivy report
-        if: always()
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+
+      - name: Upload Trivy report
+        if: always() && github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: trivy-security-report
-          path: trivy-report.txt
+          path: application/trivy-report.txt
           retention-days: 30
-      - name: push docker image to ECR
+
+      - name: Push EKS image to ECR
+        if: github.event_name == 'push'
         env:
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           REPOSITORY: employee-management-api
-          IMAGE_TAG: ${{ github.sha }}
+          IMAGE_TAG: eks-${{ github.sha }}
         run: |
-          docker push $REGISTRY/$REPOSITORY:$IMAGE_TAG
-          docker push $REGISTRY/$REPOSITORY:lambda-latest
-          docker push $REGISTRY/$REPOSITORY:ecs-$IMAGE_TAG
-          docker push $REGISTRY/$REPOSITORY:ecs-latest
-         
-        
+          docker push "$REGISTRY/$REPOSITORY:$IMAGE_TAG"
