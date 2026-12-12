@@ -24,3 +24,25 @@ Thumbs.db
 .terraform/
 *.tfstate
 *.tfstate.*
+# Security scan outputs
+.scannerwork/
+trivy-report.*
+zap-report.*
+
+# Terraform generated files
+terraform/**/.terraform/
+terraform/**/*.tfstate
+terraform/**/*.tfstate.*
+terraform/**/*.tfplan
+
+# Terraform generated files
+*.tfplan
+*.plan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc

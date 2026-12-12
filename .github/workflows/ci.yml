@@ -4,10 +4,16 @@ on:
   push:
     branches:
       - main
-
+    paths-ignore:
+      - "terraform/**"
+      - ".github/workflows/terraform.yml"
   pull_request:
     branches:
       - main
+    paths-ignore:
+      - "terraform/**"
+      - ".github/workflows/terraform.yml"
+
 permissions:
   contents: read
   id-token: write
@@ -95,26 +101,11 @@ jobs:
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Build, tag and push to Docker Image
+      - name: Build EKS server image
         env:
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           REPOSITORY: employee-management-api
-          IMAGE_TAG: ${{ github.sha }}
-        working-directory: application
-        run: |
-          docker build \
-            --platform linux/amd64 \
-            --provenance=false \
-            --sbom=false \
-            -f Dockerfile.lambda \
-            -t $REGISTRY/$REPOSITORY:$IMAGE_TAG \
-            -t $REGISTRY/$REPOSITORY:lambda-latest \
-            .
-      - name: Build ECS server image
-        env:
-          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          REPOSITORY: employee-management-api
-          IMAGE_TAG: ${{ github.sha }}
+          IMAGE_TAG: eks-${{ github.sha }}
         working-directory: application
         run: |
           docker build \
@@ -122,13 +113,13 @@ jobs:
             --provenance=false \
             --sbom=false \
             -f Dockerfile \
-            -t $REGISTRY/$REPOSITORY:ecs-$IMAGE_TAG \
-            -t $REGISTRY/$REPOSITORY:ecs-latest \
+            -t $REGISTRY/$REPOSITORY:$IMAGE_TAG \
             .
-      - name: Trivy vulnerability scan
+      - name: Scan EKS image with Trivy
+        if: github.event_name == 'push'
         uses: aquasecurity/trivy-action@v0.36.0    
         with:
-          image-ref: ${{ steps.login-ecr.outputs.registry  }}/employee-management-api:ecs-${{ github.sha }}
+          image-ref: ${{ steps.login-ecr.outputs.registry  }}/employee-management-api:eks-${{ github.sha }}
           format: table
           output: trivy-report.txt
           exit-code: '0'
@@ -136,21 +127,19 @@ jobs:
           severity: 'HIGH,CRITICAL'
       
       - name: upload trivy report
-        if: always()
+        if: always() && github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: trivy-security-report
           path: trivy-report.txt
           retention-days: 30
-      - name: push docker image to ECR
+      - name: push EKS image to ECR
         env:
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           REPOSITORY: employee-management-api
-          IMAGE_TAG: ${{ github.sha }}
+          IMAGE_TAG: eks-${{ github.sha }}
         run: |
           docker push $REGISTRY/$REPOSITORY:$IMAGE_TAG
-          docker push $REGISTRY/$REPOSITORY:lambda-latest
-          docker push $REGISTRY/$REPOSITORY:ecs-$IMAGE_TAG
-          docker push $REGISTRY/$REPOSITORY:ecs-latest
+          
          
         
