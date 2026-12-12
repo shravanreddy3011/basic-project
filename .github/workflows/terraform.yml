@@ -50,7 +50,7 @@ jobs:
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ secrets.AWS_TERRAFORM_ROLE_ARN }}
+          role-to-assume: arn:aws:iam::406748280221:role/GitHubActions-Terraform-Role
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Terraform Init
