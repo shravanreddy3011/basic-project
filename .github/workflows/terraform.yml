@@ -47,7 +47,6 @@ jobs:
       - name: Terraform Format Check
         run: terraform fmt -check -recursive terraform
 
-
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
