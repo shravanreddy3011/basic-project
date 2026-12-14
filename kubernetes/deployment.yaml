@@ -18,7 +18,7 @@ spec:
       spec:
         containers:
           - name: employee-api
-            image: 406748280221.dkr.ecr.us-east-1.amazonaws.com/employee-management-api:eks-3f1382849f988212688bcd12d37f1b5e3a90919a
+            image: 406748280221.dkr.ecr.us-east-1.amazonaws.com/employee-management-api:eks-f0850de26187f6629c075e90e3187bbfa62b2c33
             imagePullPolicy: IfNotPresent
             ports:
               - name: http
