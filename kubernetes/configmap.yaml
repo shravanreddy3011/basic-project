@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: employee-api-config
+  namespace: employee-management
+data:
+  PORT: "3000"
+  DB_HOST: "employee-management-dev-db.cktaggwwuk6q.us-east-1.rds.amazonaws.com"
+  DB_PORT: "5432"
+  DB_NAME: "employee_db"
+  DB_SSL: "true"
